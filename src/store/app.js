@@ -68,15 +68,17 @@ export const useApp = create((set, get) => ({
     bootPromise = p
     return p
   },
-  async login(email, password) {
+   async login(email, password) {
     tokens.set(await api.login({ email, password }))
+    bootPromise = null          // discard any stale promise
     await get().boot()
-    if (!get().authed) throw new Error('Could not start your session. Please try again.')
+    if (!get().authed) throw new Error('Login succeeded but loading your profile failed. Please reload.')
   },
   async signup(body) {
     tokens.set(await api.signup(body))
+    bootPromise = null
     await get().boot()
-    if (!get().authed) throw new Error('Could not start your session. Please try again.')
+    if (!get().authed) throw new Error('Signup succeeded but loading your profile failed. Please reload.')
   },
   async logout() {
     const t = tokens.get()
