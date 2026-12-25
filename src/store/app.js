@@ -42,18 +42,25 @@ export const useApp = create((set, get) => ({
   },
 
   // ---------- session ----------
-  boot() {
+    boot() {
     if (bootPromise) return bootPromise
     bootPromise = (async () => {
-      if (!tokens.get()) { set({ booted: true, authed: false }); return }
       try {
-        const profile = await api.profile()
-        set({ profile, authed: true })
-        await Promise.all([get().refreshCart(), get().refreshOrders(), get().openLatestSession()])
-      } catch (e) {
-        if (e.status === 401) tokens.clear()
-        else get().toast(e.message, 'error')
-        set({ authed: false })
+        if (!tokens.get()) { set({ authed: false }); return }
+        try {
+          const profile = await api.profile()
+          set({ profile, authed: true })
+        } catch (e) {
+          if (e.status === 401) tokens.clear()
+          else get().toast(e.message, 'error')
+          set({ authed: false })
+          return
+        }
+        // Loading extras must never undo a successful login.
+        const results = await Promise.allSettled([get().refreshCart(), get().refreshOrders(), get().openLatestSession()])
+        if (results[2].status === 'rejected') {
+          get().toast('Could not load your chat. Tap "New chat" to start.', 'error')
+        }
       } finally {
         set({ booted: true }); bootPromise = null
       }
