@@ -12,7 +12,6 @@ const initial = {
   sessionId: null, messages: [], streaming: false,
   cart: null, orders: [], ordersLoaded: false, focusOrderId: null, live: {}, toasts: [],
 }
-let bootPromise = null
 let toastSeq = 0
 const watchers = new Map()
 const stopWatchers = () => { watchers.forEach((c) => c.abort()); watchers.clear() }
@@ -42,43 +41,35 @@ export const useApp = create((set, get) => ({
   },
 
   // ---------- session ----------
-      boot() {
-    if (bootPromise) return bootPromise
-    const p = (async () => {
-      await null // guarantees the assignment below happens before any finally runs
-      try {
-        if (!tokens.get()) { set({ authed: false }); return }
-        try {
-          const profile = await api.profile()
-          set({ profile, authed: true })
-        } catch (e) {
-          if (e.status === 401) tokens.clear()
-          else get().toast(e.message, 'error')
-          set({ authed: false })
-          return
-        }
-        // Extras must never undo a successful login.
-        const results = await Promise.allSettled([get().refreshCart(), get().refreshOrders(), get().openLatestSession()])
-        if (results[2].status === 'rejected') get().toast('Could not load your chat. Tap "New chat" to start.', 'error')
-      } finally {
-        set({ booted: true })
-        bootPromise = null
-      }
-    })()
-    bootPromise = p
-    return p
+      async start() {
+    // Called once tokens exist. The profile call alone decides whether we are logged in.
+    try {
+      const profile = await api.profile()
+      set({ profile, authed: true })
+    } catch (e) {
+      if (e.status === 401) tokens.clear()
+      get().toast(e.message || 'Could not load your profile', 'error')
+      set({ authed: false })
+      return false
+    }
+    // Extras must never undo a successful login.
+    const results = await Promise.allSettled([get().refreshCart(), get().refreshOrders(), get().openLatestSession()])
+    if (results[2].status === 'rejected') get().toast('Could not load your chat. Tap "New chat" to start.', 'error')
+    return true
   },
-   async login(email, password) {
-    tokens.set(await api.login({ email, password }))
-    bootPromise = null          // discard any stale promise
-    await get().boot()
-    if (!get().authed) throw new Error('Login succeeded but loading your profile failed. Please reload.')
+  async boot() {
+    if (tokens.get()) await get().start()
+    set({ booted: true })
+  },
+  async login(email, password) {
+    const t = await api.login({ email, password })
+    console.log('login response keys:', Object.keys(t || {}), 'stored:', !!tokens.get())
+    tokens.set(t)
+    if (!(await get().start())) throw new Error('Logged in, but loading your profile failed. See the network tab.')
   },
   async signup(body) {
     tokens.set(await api.signup(body))
-    bootPromise = null
-    await get().boot()
-    if (!get().authed) throw new Error('Signup succeeded but loading your profile failed. Please reload.')
+    if (!(await get().start())) throw new Error('Signed up, but loading your profile failed. See the network tab.')
   },
   async logout() {
     const t = tokens.get()
