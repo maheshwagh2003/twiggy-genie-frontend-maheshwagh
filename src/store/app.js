@@ -42,9 +42,10 @@ export const useApp = create((set, get) => ({
   },
 
   // ---------- session ----------
-    boot() {
+      boot() {
     if (bootPromise) return bootPromise
-    bootPromise = (async () => {
+    const p = (async () => {
+      await null // guarantees the assignment below happens before any finally runs
       try {
         if (!tokens.get()) { set({ authed: false }); return }
         try {
@@ -56,16 +57,16 @@ export const useApp = create((set, get) => ({
           set({ authed: false })
           return
         }
-        // Loading extras must never undo a successful login.
+        // Extras must never undo a successful login.
         const results = await Promise.allSettled([get().refreshCart(), get().refreshOrders(), get().openLatestSession()])
-        if (results[2].status === 'rejected') {
-          get().toast('Could not load your chat. Tap "New chat" to start.', 'error')
-        }
+        if (results[2].status === 'rejected') get().toast('Could not load your chat. Tap "New chat" to start.', 'error')
       } finally {
-        set({ booted: true }); bootPromise = null
+        set({ booted: true })
+        bootPromise = null
       }
     })()
-    return bootPromise
+    bootPromise = p
+    return p
   },
   async login(email, password) {
     tokens.set(await api.login({ email, password }))
